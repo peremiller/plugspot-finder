@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readStoredIds, readStoredCount, writeStoredValue } from "../lib/safe-storage.ts";
+import { readStoredIds, readStoredCount, writeStoredValue, toggleStoredId } from "../lib/safe-storage.ts";
 
 function mockedStorage(map, options = {}) {
   globalThis.window = { localStorage: {
@@ -46,4 +46,40 @@ test("valid data still persists normally; SSR works without window", () => {
   assert.deepEqual(readStoredIds("plugspot:saved"), []);
   assert.equal(readStoredCount("plugspot:reports"), 0);
   assert.equal(writeStoredValue("plugspot:saved","[1]"), false);
+});
+
+test("explicit toggles preserve current valid storage and unrelated keys", () => {
+  const data = new Map([["plugspot:saved","[1,4]"],["plugspot:alerts","[7]"]]);
+  mockedStorage(data);
+  assert.deepEqual(toggleStoredId("plugspot:saved", 2), {ids:[1,4,2],added:true});
+  assert.deepEqual(toggleStoredId("plugspot:saved", 4), {ids:[1,2],added:false});
+  assert.equal(data.get("plugspot:saved"), "[1,2]");
+  assert.equal(data.get("plugspot:alerts"), "[7]");
+});
+
+test("explicit toggles refuse malformed and mixed-type records", () => {
+  for (const raw of ["[","{}",'[1,"2"]',"[null]"]) {
+    const data = new Map([["plugspot:saved",raw]]);
+    mockedStorage(data);
+    assert.equal(toggleStoredId("plugspot:saved",3), null);
+    assert.equal(data.get("plugspot:saved"), raw);
+  }
+});
+
+test("explicit toggles preserve preferences when browser reads or writes are denied", () => {
+  for (const options of [{denyRead:true},{denyWrite:true}]) {
+    const data = new Map([["plugspot:saved","[1]"]]);
+    mockedStorage(data, options);
+    assert.equal(toggleStoredId("plugspot:saved",2), null);
+    assert.equal(data.get("plugspot:saved"), "[1]");
+  }
+});
+
+test("explicit first save works; invalid IDs and SSR remain nonfatal", () => {
+  const data = new Map();
+  mockedStorage(data);
+  assert.deepEqual(toggleStoredId("plugspot:saved",2), {ids:[2],added:true});
+  assert.equal(toggleStoredId("plugspot:saved",-1), null);
+  delete globalThis.window;
+  assert.equal(toggleStoredId("plugspot:saved",2), null);
 });
