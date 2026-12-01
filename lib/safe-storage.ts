@@ -33,3 +33,20 @@ export function writeStoredValue(key: string, value: string): boolean {
     return false;
   }
 }
+
+/** Update only on explicit interaction; refuse to overwrite unreadable preferences. */
+export function toggleStoredId(key: string, id: number): { ids: number[]; added: boolean } | null {
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  try {
+    if (typeof window === "undefined") return null;
+    const raw = window.localStorage.getItem(key);
+    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(parsed) || !parsed.every(value => Number.isSafeInteger(value) && value > 0)) return null;
+    const added = !parsed.includes(id);
+    const ids: number[] = added ? [...parsed, id] : parsed.filter(value => value !== id);
+    if (!writeStoredValue(key, JSON.stringify(ids))) return null;
+    return { ids, added };
+  } catch {
+    return null;
+  }
+}
