@@ -7,7 +7,7 @@ import LiveRoute from "./live-route";
 import PlugSpotLogo from "./plugspot-logo";
 import RealisticLoader from "./realistic-loader";
 import { useSoundscape } from "./use-soundscape";
-import { readStoredIds, readStoredCount, writeStoredValue } from "../lib/safe-storage";
+import { readStoredIds, readStoredCount, writeStoredValue, toggleStoredId } from "../lib/safe-storage";
 
 export type SignedInUser = { displayName: string; email: string } | null;
 type TravelMode = "walk" | "drive" | "transit";
@@ -67,8 +67,6 @@ export default function PlugSpotClient({user,initialPath="/"}:{user:SignedInUser
   const {ambienceOn,toggleAmbience,cue}=useSoundscape();
   const modalOpen=showLogin||showReport||showOwner||showRoute||showCommunity;
 
-  useEffect(()=>{writeStoredValue("plugspot:saved",JSON.stringify(saved));},[saved]);
-  useEffect(()=>{writeStoredValue("plugspot:alerts",JSON.stringify(alerts));},[alerts]);
   useEffect(()=>{if(!toast)return;const id=setTimeout(()=>setToast(""),3200);return()=>clearTimeout(id);},[toast]);
   useEffect(()=>{
     if(!modalOpen)return;
@@ -122,7 +120,20 @@ export default function PlugSpotClient({user,initialPath="/"}:{user:SignedInUser
   function toggleIntent(label:Intent){setIntents(f=>f.includes(label)?f.filter(x=>x!==label):[...f,label]);}
   function resetExplore(){setQuery("");setSearched("Metro Manila");setFilters(["Open now"]);setIntents([]);setShowSaved(false);setView("map");setDetailPanel(null);setToast("PlugSpot reset to all open Metro Manila places");}
   function toggleDetail(panel:DetailPanel){setDetailPanel(current=>current===panel?null:panel);}
-  function toggleSave(id:number){if(!user){setShowLogin(true);return;}setSaved(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);setToast(saved.includes(id)?"Removed from saved places":"Saved to your places");}
+  function toggleSave(id:number){
+    if(!user){setShowLogin(true);return;}
+    const result=toggleStoredId("plugspot:saved",id);
+    if(result){setSaved(result.ids);setToast(result.added?"Saved to your places":"Removed from saved places");return;}
+    setSaved(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);
+    setToast("Saved places changed for this session only; browser storage was not updated.");
+  }
+  function toggleAlert(id:number){
+    if(!user){setShowLogin(true);return;}
+    const result=toggleStoredId("plugspot:alerts",id);
+    if(result){setAlerts(result.ids);setToast(result.added?"Alert preference saved locally; notifications are not active.":"Alert removed");return;}
+    setAlerts(a=>a.includes(id)?a.filter(x=>x!==id):[...a,id]);
+    setToast("Alert preference changed for this session only; browser storage was not updated.");
+  }
   function openRoute(target:Spot=active){cue("route");setSelected(target.id);setRouteTarget(target);setShowRoute(true);}
   function externalDirections(target:Spot=routeTarget??active){window.open(`https://www.google.com/maps/dir/?api=1&destination=${target.lat},${target.lng}&travelmode=${mode==="drive"?"driving":mode==="walk"?"walking":"transit"}`,"_blank","noopener,noreferrer");}
   async function submitReport(e:FormEvent<HTMLFormElement>){
@@ -198,7 +209,7 @@ export default function PlugSpotClient({user,initialPath="/"}:{user:SignedInUser
               <div className="availability"><button className={detailPanel==="seats"?"active":""} onClick={()=>toggleDetail("seats")}><b>{active.availableSeats}/{active.totalSeats}</b><small>seats reported free · tap</small></button><button className={detailPanel==="power"?"active":""} onClick={()=>toggleDetail("power")}><b>{active.outletType}</b><small>{active.outletAccess} · tap</small></button></div>
               {detailPanel&&<div className="detail-drawer" role="status"><button onClick={()=>setDetailPanel(null)} aria-label="Close detail">×</button>{detailPanel==="wifi"&&<><b>Wi-Fi confidence</b><p>{active.download} Mbps median is suitable for video calls and cloud work. Based on {active.tests} tests; speeds can vary by seat and crowd level.</p></>}{detailPanel==="power"&&<><b>Best outlet seats</b><p>{active.outletAccess}. Expect {active.outletType}. Bring a compact extension cord during busy hours.</p></>}{detailPanel==="seats"&&<><b>Example seating snapshot</b><p>{active.availableSeats} of {active.totalSeats} seats were recently reported free. Last reports indicate a {Math.round(active.availableSeats/active.totalSeats*100)}% chance of finding a seat.</p></>}{detailPanel==="hours"&&<><b>Opening-hours check</b><p>{active.hours}. {activeEta!==null?arrivalLabel(active,activeEta):active.statusNote}. Confirm holiday hours before traveling.</p></>}{detailPanel==="workability"&&<><b>Why {active.workability}/100?</b><p>Wi-Fi {Math.min(100,Math.round(active.download/1.2))}/100 · power {Math.min(100,active.outlets*7)}/100 · environment {active.noise==="Quiet"?96:78}/100. Community confidence is {active.confidence}%.</p></>}</div>}
               <div className="amenities"><button onClick={()=>toggleDetail("hours")}><i>{icons.clock}</i><span><b>{active.hours}</b><small className={active.open?"hours-open":"hours-closed"}>{activeEta!==null?arrivalLabel(active,activeEta):active.statusNote}</small></span></button><button onClick={()=>userLocation?openRoute(active):locate()}><i>◉</i><span><b>{activeKm!==null?`${activeEta} min · ${activeKm.toFixed(1)} km`:"Set location for travel time"}</b><small>{userLocation?`${mode} estimate · tap to open route`:"Tap to use GPS"}</small></span></button><button onClick={()=>setToast(`${active.noise} environment · ${active.aircon?"air-conditioned":"no A/C reported"} · ${active.restroom?"restroom available":"no restroom reported"}`)}><i>{icons.quiet}</i><span><b>{active.noise} · {active.aircon?"A/C":"No A/C"} · {active.restroom?"Restroom":"No restroom"}</b><small>{active.timeLimit} · tap for summary</small></span></button></div>
-              <div className="travel-modes card-modes">{(["walk","drive","transit"] as TravelMode[]).map(m=><button key={m} className={mode===m?"active":""} aria-pressed={mode===m} onClick={()=>setMode(m)}>{m==="walk"?"Walk":m==="drive"?"Drive":"Transit"}</button>)}</div><button className="directions" onClick={()=>openRoute(active)}>Open live route <span>→</span></button><div className="secondary-actions"><button onClick={()=>{if(!user)setShowLogin(true);else{setAlerts(a=>a.includes(active.id)?a.filter(x=>x!==active.id):[...a,active.id]);setToast(alerts.includes(active.id)?"Alert removed":"Alert preference saved locally; notifications are not active.");}}}>{alerts.includes(active.id)?"🔔 Tracking locally":"🔕 Track locally"}</button><button onClick={()=>setShowOwner(true)}>Claim this listing</button></div>
+              <div className="travel-modes card-modes">{(["walk","drive","transit"] as TravelMode[]).map(m=><button key={m} className={mode===m?"active":""} aria-pressed={mode===m} onClick={()=>setMode(m)}>{m==="walk"?"Walk":m==="drive"?"Drive":"Transit"}</button>)}</div><button className="directions" onClick={()=>openRoute(active)}>Open live route <span>→</span></button><div className="secondary-actions"><button onClick={()=>toggleAlert(active.id)}>{alerts.includes(active.id)?"🔔 Tracking locally":"🔕 Track locally"}</button><button onClick={()=>setShowOwner(true)}>Claim this listing</button></div>
             </div></article><div className="confidence"><div className="reporters">MP <span>JL</span><i>+{Math.max(1,active.verifiedBy-2)}</i></div><p><b>{active.confidence>=95?"High":"Good"} confidence · {active.confidence}%</b><span>{active.verifiedBy} illustrative community sample · no live verification connected</span></p><button onClick={()=>setShowReport(true)}>Update</button></div></>}
         <button className="report" onClick={()=>setShowReport(true)}>＋ Report a new outlet-friendly place</button>
       </aside>
