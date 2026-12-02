@@ -125,14 +125,14 @@ export default function PlugSpotClient({user,initialPath="/"}:{user:SignedInUser
     const result=toggleStoredId("plugspot:saved",id);
     if(result){setSaved(result.ids);setToast(result.added?"Saved to your places":"Removed from saved places");return;}
     setSaved(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);
-    setToast("Saved places changed for this session only; browser storage was not updated.");
+    setToast("Saved places changed for this session; browser storage could not be verified.");
   }
   function toggleAlert(id:number){
     if(!user){setShowLogin(true);return;}
     const result=toggleStoredId("plugspot:alerts",id);
     if(result){setAlerts(result.ids);setToast(result.added?"Alert preference saved locally; notifications are not active.":"Alert removed");return;}
     setAlerts(a=>a.includes(id)?a.filter(x=>x!==id):[...a,id]);
-    setToast("Alert preference changed for this session only; browser storage was not updated.");
+    setToast("Alert preference changed for this session; browser storage could not be verified.");
   }
   function openRoute(target:Spot=active){cue("route");setSelected(target.id);setRouteTarget(target);setShowRoute(true);}
   function externalDirections(target:Spot=routeTarget??active){window.open(`https://www.google.com/maps/dir/?api=1&destination=${target.lat},${target.lng}&travelmode=${mode==="drive"?"driving":mode==="walk"?"walking":"transit"}`,"_blank","noopener,noreferrer");}
@@ -149,7 +149,7 @@ export default function PlugSpotClient({user,initialPath="/"}:{user:SignedInUser
     }catch{
       // Community verification remains available when the optional AI check is offline.
     }finally{setReportChecking(false);}
-    const next=reportCount+1;setReportCount(next);writeStoredValue("plugspot:reports",String(next));setShowReport(false);setToast("Report counted in this browser only; it was not submitted to community verification.");
+    const next=reportCount+1;setReportCount(next);const persisted=writeStoredValue("plugspot:reports",String(next));setShowReport(false);setToast(persisted?"Report counted in this browser only; it was not submitted to community verification.":"Report counted for this session; browser storage could not be verified. It was not submitted to community verification.");
   }
 
   return <>{showIntro&&<RealisticLoader onComplete={()=>{setShowIntro(false);cue("connected");}}/>}<main className={dark?"app dark":"app"}>
