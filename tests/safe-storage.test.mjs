@@ -4,8 +4,8 @@ import { readStoredIds, readStoredCount, writeStoredValue, toggleStoredId } from
 
 function mockedStorage(map, options = {}) {
   globalThis.window = { localStorage: {
-    getItem(key) { if (options.denyRead) throw new Error("blocked"); return map.get(key) ?? null; },
-    setItem(key, value) { if (options.denyWrite) throw new Error("blocked"); map.set(key, String(value)); },
+    getItem(key) { if (options.denyRead || (options.denyReadback && options.didWrite)) throw new Error("blocked"); return map.get(key) ?? null; },
+    setItem(key, value) { if (options.denyWrite) throw new Error("blocked"); options.didWrite = true; if (!options.silentWrite) map.set(key, String(value)); },
   }};
 }
 
@@ -82,4 +82,20 @@ test("explicit first save works; invalid IDs and SSR remain nonfatal", () => {
   assert.equal(toggleStoredId("plugspot:saved",-1), null);
   delete globalThis.window;
   assert.equal(toggleStoredId("plugspot:saved",2), null);
+});
+
+test("silent write rejection never reports a preference or report count as persisted", () => {
+  const data = new Map([["plugspot:saved","[1]"],["plugspot:reports","5"]]);
+  mockedStorage(data, {silentWrite:true});
+  assert.equal(toggleStoredId("plugspot:saved",2), null);
+  assert.equal(writeStoredValue("plugspot:reports","6"), false);
+  assert.equal(data.get("plugspot:saved"), "[1]");
+  assert.equal(data.get("plugspot:reports"), "5");
+});
+
+test("unreadable write confirmation is not treated as success", () => {
+  const data = new Map([["plugspot:saved","[1]"]]);
+  mockedStorage(data, {denyReadback:true});
+  assert.equal(toggleStoredId("plugspot:saved",2), null);
+  assert.equal(data.get("plugspot:saved"), "[1,2]");
 });
