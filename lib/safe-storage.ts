@@ -28,7 +28,7 @@ export function writeStoredValue(key: string, value: string): boolean {
   try {
     if (typeof window === "undefined") return false;
     window.localStorage.setItem(key, value);
-    return true;
+    return window.localStorage.getItem(key) === value;
   } catch {
     return false;
   }
