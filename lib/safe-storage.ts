@@ -44,6 +44,8 @@ export function toggleStoredId(key: string, id: number): { ids: number[]; added:
     if (!Array.isArray(parsed) || !parsed.every(value => Number.isSafeInteger(value) && value > 0)) return null;
     const added = !parsed.includes(id);
     const ids: number[] = added ? [...parsed, id] : parsed.filter(value => value !== id);
+    // Reject a changed snapshot before writing; this is not an atomic cross-tab lock.
+    if (window.localStorage.getItem(key) !== raw) return null;
     if (!writeStoredValue(key, JSON.stringify(ids))) return null;
     return { ids, added };
   } catch {

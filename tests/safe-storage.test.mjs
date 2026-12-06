@@ -99,3 +99,18 @@ test("unreadable write confirmation is not treated as success", () => {
   assert.equal(toggleStoredId("plugspot:saved",2), null);
   assert.equal(data.get("plugspot:saved"), "[1,2]");
 });
+
+test("a changed preference snapshot is preserved rather than overwritten", () => {
+  for (const key of ["plugspot:saved", "plugspot:alerts"]) {
+    let current = "[1]";
+    let reads = 0;
+    let writes = 0;
+    globalThis.window = { localStorage: {
+      getItem() { if (++reads === 1) { const old = current; current = "[1,7]"; return old; } return current; },
+      setItem(_key, value) { writes++; current = value; },
+    }};
+    assert.equal(toggleStoredId(key, 2), null);
+    assert.equal(current, "[1,7]");
+    assert.equal(writes, 0);
+  }
+});
